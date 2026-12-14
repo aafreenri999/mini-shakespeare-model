@@ -168,7 +168,7 @@ class GPT(nn.Module):
         torch.Tensor, torch.Tensor | None, list[KVCache]
     ]:
         _, T = idx.shape
-        past_len = past_kvs[0][0].size(2) if past_kvs is not None else 0
+        past_len = past_kvs[0][0].size(2) if past_kvs else 0
         if past_len + T > self.config.block_size:
             raise ValueError(
                 f"Sequence length {past_len + T} exceeds block_size {self.config.block_size}"
@@ -232,7 +232,7 @@ class GPT(nn.Module):
         for _ in range(max_new_tokens):
             if (
                 use_cache
-                and past_kvs is not None
+                and past_kvs
                 and past_kvs[0][0].size(2) < self.config.block_size
             ):
                 logits, _, past_kvs = self(idx[:, -1:], past_kvs=past_kvs, use_cache=True)
