@@ -1,5 +1,7 @@
 import argparse
 from dataclasses import asdict
+import os
+from pathlib import Path
 import time
 
 import torch
@@ -105,17 +107,26 @@ def main() -> None:
             )
             if losses["val"] < best_val_loss:
                 best_val_loss = losses["val"]
-                torch.save(
-                    {
-                        "model_state_dict": model.state_dict(),
-                        "config": asdict(config),
-                        "stoi": dataset.stoi,
-                        "itos": dataset.itos,
-                        "step": step + 1,
-                        "val_loss": best_val_loss,
-                    },
-                    args.ckpt_path,
-                )
+                ckpt_path = Path(args.ckpt_path)
+                ckpt_path.parent.mkdir(parents=True, exist_ok=True)
+                tmp_path = ckpt_path.with_suffix(ckpt_path.suffix + ".tmp")
+                try:
+                    torch.save(
+                        {
+                            "model_state_dict": model.state_dict(),
+                            "config": asdict(config),
+                            "stoi": dataset.stoi,
+                            "itos": dataset.itos,
+                            "step": step + 1,
+                            "val_loss": best_val_loss,
+                        },
+                        tmp_path,
+                    )
+                    os.replace(tmp_path, ckpt_path)
+                except BaseException:
+                    if tmp_path.exists():
+                        tmp_path.unlink()
+                    raise
                 print(f"Saved best checkpoint to {args.ckpt_path} (val loss {best_val_loss:.4f})")
 
 
