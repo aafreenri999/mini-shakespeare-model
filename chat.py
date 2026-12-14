@@ -44,8 +44,10 @@ _CUSTOM_CSS = """
 
 # Gradio's Vite loader adds `crossorigin` (`anonymous`) to same-origin stylesheet links,
 # which omits cookies behind auth-gated reverse proxies and causes CSS to fail to load.
-_PROXY_CSS_JS = """
-() => {
+_PROXY_CSS_HEAD = """<script>
+(() => {
+    if (window.__shakespeareProxyCssPatched) return;
+    window.__shakespeareProxyCssPatched = true;
     const fixLink = (link) => {
         if (!link || link.tagName !== "LINK" || link.rel !== "stylesheet") return;
         if (!link.hasAttribute("crossorigin")) return;
@@ -82,8 +84,8 @@ _PROXY_CSS_JS = """
             for (const node of m.addedNodes) fixLink(node);
         }
     }).observe(document.head, { childList: true });
-}
-"""
+})();
+</script>"""
 
 
 def _extract_text(content: Any) -> str:
@@ -280,8 +282,8 @@ def _launch_style_kwargs(gr: Any, demo: Any) -> dict[str, Any]:
         kwargs["theme"] = _build_theme(gr)
     if "css" in params:
         kwargs["css"] = _CUSTOM_CSS
-    if "js" in params:
-        kwargs["js"] = _PROXY_CSS_JS
+    if "head" in params:
+        kwargs["head"] = _PROXY_CSS_HEAD
     return kwargs
 
 
@@ -302,8 +304,8 @@ def build_demo(engine: ChatEngine) -> Any:
         blocks_kwargs["theme"] = _build_theme(gr)
     if "css" in blocks_params:
         blocks_kwargs["css"] = _CUSTOM_CSS
-    if "js" in blocks_params:
-        blocks_kwargs["js"] = _PROXY_CSS_JS
+    if "head" in blocks_params:
+        blocks_kwargs["head"] = _PROXY_CSS_HEAD
 
     with gr.Blocks(**blocks_kwargs) as demo:
         gr.Markdown("# Mini Shakespeare Transformer", elem_id="chat-header")
