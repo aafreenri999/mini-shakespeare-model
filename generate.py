@@ -24,7 +24,7 @@ def main() -> None:
         torch.manual_seed(args.seed)
 
     device = get_device(args.device)
-    ckpt = torch.load(args.ckpt_path, map_location=device, weights_only=False)
+    ckpt = torch.load(args.ckpt_path, map_location=device, weights_only=True)
 
     config = GPTConfig(**ckpt["config"])
     stoi: dict[str, int] = ckpt["stoi"]
