@@ -24,10 +24,8 @@ def evaluate_split(
     amp_ctx, _ = get_amp_context(device, use_amp=use_amp)
 
     n_windows = (len(data) - 1) // block_size
-    if n_windows == 0:
-        raise ValueError(
-            f"Validation split too short ({len(data)} tokens) for block_size {block_size}"
-        )
+    if len(data) < 2:
+        raise ValueError(f"Validation split too short ({len(data)} tokens) to evaluate")
 
     total_loss = 0.0
     total_tokens = 0
@@ -36,6 +34,16 @@ def evaluate_split(
         offsets = [i * block_size for i in range(start, end)]
         x = torch.stack([data[o : o + block_size] for o in offsets]).to(device)
         y = torch.stack([data[o + 1 : o + 1 + block_size] for o in offsets]).to(device)
+        with amp_ctx:
+            _, loss = model(x, y)
+        n_tok = x.numel()
+        total_loss += loss.item() * n_tok
+        total_tokens += n_tok
+
+    rem_start = n_windows * block_size
+    if rem_start < len(data) - 1:
+        x = data[rem_start:-1].unsqueeze(0).to(device)
+        y = data[rem_start + 1 :].unsqueeze(0).to(device)
         with amp_ctx:
             _, loss = model(x, y)
         n_tok = x.numel()
