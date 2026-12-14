@@ -63,12 +63,12 @@ def test_generate_stream_matches_generate() -> None:
 def test_format_prompt_dialogue_and_raw() -> None:
     history = [
         {"role": "user", "content": "Hello"},
-        {"role": "assistant", "content": "Good morrow."},
+        {"role": "assistant", "content": "ROMEO:\nGood morrow."},
     ]
-    dialogue = chat.format_prompt(history, "How now?", mode="Dialogue", persona="ROMEO")
+    dialogue = chat.format_prompt(history, "How now?", mode="Dialogue", persona="JULIET")
     assert "YOU:\nHello" in dialogue
     assert "ROMEO:\nGood morrow." in dialogue
-    assert dialogue.endswith("YOU:\nHow now?\n\nROMEO:\n")
+    assert dialogue.endswith("YOU:\nHow now?\n\nJULIET:\n")
 
     raw = chat.format_prompt(history, "JULIET:\n", mode="Raw", persona="ROMEO")
     assert raw == "JULIET:\n"

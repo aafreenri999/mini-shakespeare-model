@@ -15,6 +15,7 @@ from train import get_device
 
 PERSONAS = ["ROMEO", "JULIET", "HAMLET", "DUKE", "KING RICHARD II", "Nurse"]
 _SPEAKER_CUE_RE = re.compile(r"\n\n([A-Z][A-Za-z0-9 '.-]{0,30}):\n")
+_SPEAKER_PREFIX_RE = re.compile(r"^[A-Z][A-Za-z0-9 '.-]{0,30}:\n")
 
 
 def _extract_text(content: Any) -> str:
@@ -59,7 +60,10 @@ def format_prompt(
         if role == "user":
             chunks.append(f"YOU:\n{text}")
         elif role == "assistant":
-            chunks.append(f"{persona}:\n{text}")
+            if _SPEAKER_PREFIX_RE.match(text):
+                chunks.append(text)
+            else:
+                chunks.append(f"{persona}:\n{text}")
 
     cleaned_msg = user_message.strip()
     if cleaned_msg:
@@ -321,7 +325,8 @@ def build_demo(engine: ChatEngine) -> Any:
                 use_cache=bool(cache_val),
                 stop_at_next_speaker=bool(stop_speaker_val),
             ):
-                updated[-1] = {"role": "assistant", "content": reply_text}
+                content = f"{persona_val}:\n{reply_text}" if mode_val == "Dialogue" else reply_text
+                updated[-1] = {"role": "assistant", "content": content}
                 yield "", updated, status
 
         gen_inputs = [
