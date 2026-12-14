@@ -48,11 +48,12 @@ class TextDataset:
             self.stoi = {}
             self.itos = {}
 
-        data = torch.tensor(self.encode(text), dtype=torch.long)
-        n = int(train_split * len(data))
-        self.train_data = data[:n]
-        self.val_data = data[n:]
-        self.val_bytes = len(self.decode(self.val_data.tolist()).encode("utf-8"))
+        split_idx = int(train_split * len(text))
+        train_text = text[:split_idx]
+        val_text = text[split_idx:]
+        self.train_data = torch.tensor(self.encode(train_text), dtype=torch.long)
+        self.val_data = torch.tensor(self.encode(val_text), dtype=torch.long)
+        self.val_bytes = len(val_text.encode("utf-8"))
 
     def encode(self, text: str) -> list[int]:
         return self.tokenizer.encode(text)
