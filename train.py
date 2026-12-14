@@ -9,8 +9,9 @@ from pathlib import Path
 
 import torch
 
-from data import DATA_PATH, CharDataset
+from data import DATA_PATH, TextDataset
 from model import GPT, GPTConfig
+from tokenizer import tokenizer_from_checkpoint
 
 
 def get_device(device_arg: str) -> torch.device:
@@ -51,7 +52,7 @@ def get_amp_context(
 @torch.no_grad()
 def estimate_loss(
     model: torch.nn.Module,
-    dataset: CharDataset,
+    dataset: TextDataset,
     block_size: int,
     batch_size: int,
     eval_iters: int,
@@ -78,25 +79,22 @@ def save_checkpoint(
     raw_model: GPT,
     optimizer: torch.optim.Optimizer,
     config: GPTConfig,
-    dataset: CharDataset,
+    dataset: TextDataset,
     step: int,
     val_loss: float,
 ) -> None:
     ckpt_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = ckpt_path.with_suffix(ckpt_path.suffix + ".tmp")
+    payload = {
+        "model_state_dict": raw_model.state_dict(),
+        "optimizer_state_dict": optimizer.state_dict(),
+        "config": asdict(config),
+        "step": step,
+        "val_loss": val_loss,
+        **dataset.tokenizer.to_metadata(),
+    }
     try:
-        torch.save(
-            {
-                "model_state_dict": raw_model.state_dict(),
-                "optimizer_state_dict": optimizer.state_dict(),
-                "config": asdict(config),
-                "stoi": dataset.stoi,
-                "itos": dataset.itos,
-                "step": step,
-                "val_loss": val_loss,
-            },
-            tmp_path,
-        )
+        torch.save(payload, tmp_path)
         os.replace(tmp_path, ckpt_path)
     except BaseException:
         if tmp_path.exists():
@@ -106,9 +104,10 @@ def save_checkpoint(
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Train a mini character-level GPT on Tiny Shakespeare"
+        description="Train a mini character-level or BPE GPT on Tiny Shakespeare"
     )
     parser.add_argument("--data-path", type=str, default=str(DATA_PATH))
+    parser.add_argument("--tokenizer", choices=("char", "bpe"), default="char")
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--block-size", type=int, default=256)
     parser.add_argument("--n-layer", type=int, default=6)
@@ -143,7 +142,6 @@ def main(argv: list[str] | None = None) -> None:
     torch.manual_seed(args.seed)
     device = get_device(args.device)
 
-    dataset = CharDataset(path=Path(args.data_path))
     ckpt_path = Path(args.ckpt_path)
     start_step = 0
     best_val_loss = float("inf")
@@ -151,12 +149,13 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.resume:
         ckpt = torch.load(ckpt_path, map_location=device, weights_only=True)
-        if ckpt["stoi"] != dataset.stoi:
-            raise ValueError("Checkpoint vocabulary does not match dataset vocabulary")
+        tokenizer = tokenizer_from_checkpoint(ckpt)
+        dataset = TextDataset(path=Path(args.data_path), tokenizer=tokenizer)
         config = GPTConfig(**ckpt["config"])
         start_step = int(ckpt.get("step", 0))
         best_val_loss = float(ckpt.get("val_loss", float("inf")))
     else:
+        dataset = TextDataset(path=Path(args.data_path), tokenizer=args.tokenizer)
         config = GPTConfig(
             vocab_size=dataset.vocab_size,
             block_size=args.block_size,
@@ -197,7 +196,7 @@ def main(argv: list[str] | None = None) -> None:
     n_params = sum(p.numel() for p in raw_model.parameters())
     print(
         f"Training on {device} | {n_params / 1e6:.2f}M parameters | "
-        f"vocab size {dataset.vocab_size}"
+        f"tokenizer={dataset.tokenizer.name} | vocab size {dataset.vocab_size}"
     )
 
     log_path = Path(args.log_path) if args.log_path else None

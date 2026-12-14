@@ -4,6 +4,8 @@ from pathlib import Path
 
 import torch
 
+from tokenizer import CharTokenizer, Tokenizer, build_tokenizer
+
 DATA_URL = "https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt"
 DATA_PATH = Path("data/input.txt")
 
@@ -23,26 +25,41 @@ def download_data(path: Path = DATA_PATH) -> Path:
     return path
 
 
-class CharDataset:
-    def __init__(self, path: Path = DATA_PATH, train_split: float = 0.9):
+class TextDataset:
+    def __init__(
+        self,
+        path: Path = DATA_PATH,
+        train_split: float = 0.9,
+        tokenizer: Tokenizer | str = "char",
+    ):
         path = download_data(path)
         text = path.read_text(encoding="utf-8")
 
-        chars = sorted(set(text))
-        self.vocab_size = len(chars)
-        self.stoi = {ch: i for i, ch in enumerate(chars)}
-        self.itos = {i: ch for i, ch in enumerate(chars)}
+        if isinstance(tokenizer, str):
+            self.tokenizer = build_tokenizer(tokenizer, text=text)
+        else:
+            self.tokenizer = tokenizer
 
-        data = torch.tensor(self.encode(text), dtype=torch.long)
-        n = int(train_split * len(data))
-        self.train_data = data[:n]
-        self.val_data = data[n:]
+        self.vocab_size = self.tokenizer.vocab_size
+        if isinstance(self.tokenizer, CharTokenizer):
+            self.stoi = self.tokenizer.stoi
+            self.itos = self.tokenizer.itos
+        else:
+            self.stoi = {}
+            self.itos = {}
+
+        split_idx = int(train_split * len(text))
+        train_text = text[:split_idx]
+        val_text = text[split_idx:]
+        self.train_data = torch.tensor(self.encode(train_text), dtype=torch.long)
+        self.val_data = torch.tensor(self.encode(val_text), dtype=torch.long)
+        self.val_bytes = len(val_text.encode("utf-8"))
 
     def encode(self, text: str) -> list[int]:
-        return [self.stoi[ch] for ch in text]
+        return self.tokenizer.encode(text)
 
     def decode(self, tokens: list[int]) -> str:
-        return "".join(self.itos[i] for i in tokens)
+        return self.tokenizer.decode(tokens)
 
     def get_batch(
         self,
@@ -58,7 +75,9 @@ class CharDataset:
         return x.to(device), y.to(device)
 
 
-_default_dataset: CharDataset | None = None
+CharDataset = TextDataset
+
+_default_dataset: TextDataset | None = None
 
 
 def get_batch(
@@ -69,12 +88,12 @@ def get_batch(
 ) -> tuple[torch.Tensor, torch.Tensor]:
     global _default_dataset
     if _default_dataset is None:
-        _default_dataset = CharDataset()
+        _default_dataset = TextDataset()
     return _default_dataset.get_batch(split, block_size, batch_size, device)
 
 
 if __name__ == "__main__":
-    ds = CharDataset()
+    ds = TextDataset()
     print(f"Dataset ready at {DATA_PATH}")
     print(
         f"Vocab size: {ds.vocab_size} | "

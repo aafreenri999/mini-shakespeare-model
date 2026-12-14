@@ -81,3 +81,17 @@ def test_generate_length_and_greedy_determinism() -> None:
 
     out_topk = model.generate(seed_idx, max_new_tokens=6, temperature=0.8, top_k=4)
     assert out_topk.shape == (1, 9)
+
+    out_topp = model.generate(seed_idx, max_new_tokens=6, temperature=0.8, top_p=0.9)
+    assert out_topp.shape == (1, 9)
+
+
+def test_kv_cache_matches_uncached_generation_within_and_beyond_block_size() -> None:
+    model = make_model(vocab_size=16, block_size=8)
+    model.eval()
+    seed_idx = torch.tensor([[1, 3, 5]])
+
+    # Generate 10 tokens so total length (13) crosses block_size (8)
+    cached = model.generate(seed_idx, max_new_tokens=10, temperature=0.0, use_cache=True)
+    uncached = model.generate(seed_idx, max_new_tokens=10, temperature=0.0, use_cache=False)
+    assert torch.equal(cached, uncached)
