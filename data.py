@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 import urllib.request
 
@@ -11,7 +12,14 @@ def download_data(path: Path = DATA_PATH) -> Path:
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         print(f"Downloading Tiny Shakespeare to {path}...")
-        urllib.request.urlretrieve(DATA_URL, path)
+        tmp_path = path.with_suffix(path.suffix + ".tmp")
+        try:
+            urllib.request.urlretrieve(DATA_URL, tmp_path)
+            os.replace(tmp_path, path)
+        except BaseException:
+            if tmp_path.exists():
+                tmp_path.unlink()
+            raise
     return path
 
 
