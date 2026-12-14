@@ -1,4 +1,5 @@
 import argparse
+import inspect
 import re
 import threading
 import time
@@ -207,14 +208,17 @@ def build_demo(engine: ChatEngine) -> Any:
 
         with gr.Row():
             with gr.Column(scale=3):
-                chatbot = gr.Chatbot(
-                    height=480,
-                    placeholder=(
+                chatbot_kwargs: dict[str, Any] = {
+                    "height": 480,
+                    "placeholder": (
                         "**Mini Shakespeare GPT**\n\n"
                         "Type a line in Dialogue mode to converse with a character, "
                         "or switch to Raw mode for direct text completion."
                     ),
-                )
+                }
+                if "type" in inspect.signature(gr.Chatbot.__init__).parameters:
+                    chatbot_kwargs["type"] = "messages"
+                chatbot = gr.Chatbot(**chatbot_kwargs)
                 with gr.Row():
                     msg_box = gr.Textbox(
                         placeholder="Speak, friend, and enter a line...",
