@@ -32,6 +32,12 @@ def _extract_text(content: Any) -> str:
     return ""
 
 
+def _format_raw_block(text: str) -> str:
+    longest = max((len(m.group(0)) for m in re.finditer(r"`+", text)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return f"{fence}text\n{text}\n{fence}"
+
+
 def sanitize_text(text: str, tokenizer: Tokenizer) -> tuple[str, list[str]]:
     if not isinstance(tokenizer, CharTokenizer):
         return text, []
@@ -325,7 +331,11 @@ def build_demo(engine: ChatEngine) -> Any:
                 use_cache=bool(cache_val),
                 stop_at_next_speaker=bool(stop_speaker_val),
             ):
-                content = f"{persona_val}:\n{reply_text}" if mode_val == "Dialogue" else reply_text
+                content = (
+                    f"{persona_val}:\n{reply_text}"
+                    if mode_val == "Dialogue"
+                    else _format_raw_block(reply_text)
+                )
                 updated[-1] = {"role": "assistant", "content": content}
                 yield "", updated, status
 

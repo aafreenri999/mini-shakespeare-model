@@ -73,6 +73,9 @@ def test_format_prompt_dialogue_and_raw() -> None:
     raw = chat.format_prompt(history, "JULIET:\n", mode="Raw", persona="ROMEO")
     assert raw == "JULIET:\n"
 
+    block = chat._format_raw_block("  leading space\nnext line")
+    assert block == "```text\n  leading space\nnext line\n```"
+
 
 def test_chat_engine_streams_and_sanitizes(tmp_path: Path) -> None:
     ckpt_path = _create_tiny_ckpt(tmp_path)
