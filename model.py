@@ -1,3 +1,5 @@
+import inspect
+import math
 from dataclasses import dataclass
 
 import torch
@@ -87,6 +89,9 @@ class GPT(nn.Module):
         # Weight tying between token embeddings and output projection
         self.wte.weight = self.lm_head.weight
         self.apply(self._init_weights)
+        for pn, p in self.named_parameters():
+            if pn.endswith("c_proj.weight") or pn.endswith("fc2.weight"):
+                nn.init.normal_(p, mean=0.0, std=0.02 / math.sqrt(2 * config.n_layer))
 
     def _init_weights(self, module: nn.Module) -> None:
         if isinstance(module, nn.Linear):
@@ -95,6 +100,27 @@ class GPT(nn.Module):
                 nn.init.zeros_(module.bias)
         elif isinstance(module, nn.Embedding):
             nn.init.normal_(module.weight, mean=0.0, std=0.02)
+
+    def configure_optimizers(
+        self,
+        weight_decay: float,
+        learning_rate: float,
+        betas: tuple[float, float] = (0.9, 0.95),
+        device_type: str = "cpu",
+    ) -> torch.optim.AdamW:
+        params = [p for p in self.parameters() if p.requires_grad]
+        decay_params = [p for p in params if p.ndim >= 2]
+        nodecay_params = [p for p in params if p.ndim < 2]
+        optim_groups = [
+            {"params": decay_params, "weight_decay": weight_decay},
+            {"params": nodecay_params, "weight_decay": 0.0},
+        ]
+        use_fused = (
+            device_type == "cuda"
+            and "fused" in inspect.signature(torch.optim.AdamW).parameters
+        )
+        extra_args = {"fused": True} if use_fused else {}
+        return torch.optim.AdamW(optim_groups, lr=learning_rate, betas=betas, **extra_args)
 
     def forward(
         self, idx: torch.Tensor, targets: torch.Tensor | None = None
