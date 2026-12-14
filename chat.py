@@ -17,6 +17,74 @@ PERSONAS = ["ROMEO", "JULIET", "HAMLET", "DUKE", "KING RICHARD II", "Nurse"]
 _SPEAKER_CUE_RE = re.compile(r"\n\n([A-Z][A-Za-z0-9 '.-]{0,30}):\n")
 _SPEAKER_PREFIX_RE = re.compile(r"^[A-Z][A-Za-z0-9 '.-]{0,30}:\n")
 
+_CUSTOM_CSS = """
+.gradio-container {
+    max-width: 1240px !important;
+    margin: 0 auto !important;
+    padding: 16px 20px !important;
+}
+#chat-header h1 {
+    margin-bottom: 4px !important;
+}
+#chat-subtitle p {
+    margin-top: 0 !important;
+    opacity: 0.85;
+    font-size: 0.92rem;
+}
+#input-row {
+    align-items: stretch !important;
+    gap: 8px !important;
+}
+#status-line p {
+    font-size: 0.85rem;
+    opacity: 0.8;
+    margin: 4px 0 0 0 !important;
+}
+"""
+
+# Gradio's Vite loader adds `crossorigin` (`anonymous`) to same-origin stylesheet links,
+# which omits cookies behind auth-gated reverse proxies and causes CSS to fail to load.
+_PROXY_CSS_JS = """
+() => {
+    const fixLink = (link) => {
+        if (!link || link.tagName !== "LINK" || link.rel !== "stylesheet") return;
+        if (!link.hasAttribute("crossorigin")) return;
+        try {
+            const url = new URL(link.getAttribute("href") || "", window.location.href);
+            if (url.origin !== window.location.origin) return;
+        } catch {
+            return;
+        }
+        const replacement = document.createElement("link");
+        replacement.rel = "stylesheet";
+        replacement.href = link.getAttribute("href");
+        link.replaceWith(replacement);
+    };
+    const desc = Object.getOwnPropertyDescriptor(HTMLLinkElement.prototype, "crossOrigin");
+    if (desc && desc.set) {
+        Object.defineProperty(HTMLLinkElement.prototype, "crossOrigin", {
+            get: desc.get,
+            set(value) {
+                if (this.rel === "stylesheet") return;
+                desc.set.call(this, value);
+            },
+            configurable: true,
+        });
+    }
+    const origSetAttr = HTMLLinkElement.prototype.setAttribute;
+    HTMLLinkElement.prototype.setAttribute = function (name, value) {
+        if (String(name).toLowerCase() === "crossorigin" && this.rel === "stylesheet") return;
+        return origSetAttr.call(this, name, value);
+    };
+    document.querySelectorAll('link[rel="stylesheet"][crossorigin]').forEach(fixLink);
+    new MutationObserver((mutations) => {
+        for (const m of mutations) {
+            for (const node of m.addedNodes) fixLink(node);
+        }
+    }).observe(document.head, { childList: true });
+}
+"""
+
 
 def _extract_text(content: Any) -> str:
     if isinstance(content, str):
@@ -201,6 +269,22 @@ class ChatEngine:
         yield final_reply, format_status(done=True)
 
 
+def _build_theme(gr: Any) -> Any:
+    return gr.themes.Soft(primary_hue="amber", neutral_hue="slate")
+
+
+def _launch_style_kwargs(gr: Any, demo: Any) -> dict[str, Any]:
+    params = inspect.signature(demo.launch).parameters
+    kwargs: dict[str, Any] = {}
+    if "theme" in params:
+        kwargs["theme"] = _build_theme(gr)
+    if "css" in params:
+        kwargs["css"] = _CUSTOM_CSS
+    if "js" in params:
+        kwargs["js"] = _PROXY_CSS_JS
+    return kwargs
+
+
 def build_demo(engine: ChatEngine) -> Any:
     try:
         import gradio as gr
@@ -212,12 +296,21 @@ def build_demo(engine: ChatEngine) -> Any:
     max_top_k = min(engine.tokenizer.vocab_size, 200)
     default_top_k = min(40, max_top_k)
 
-    with gr.Blocks(title="Mini Shakespeare Transformer") as demo:
-        gr.Markdown("# Mini Shakespeare Transformer")
-        gr.Markdown(engine.model_summary())
+    blocks_params = inspect.signature(gr.Blocks.__init__).parameters
+    blocks_kwargs: dict[str, Any] = {"title": "Mini Shakespeare Transformer"}
+    if "theme" in blocks_params:
+        blocks_kwargs["theme"] = _build_theme(gr)
+    if "css" in blocks_params:
+        blocks_kwargs["css"] = _CUSTOM_CSS
+    if "js" in blocks_params:
+        blocks_kwargs["js"] = _PROXY_CSS_JS
+
+    with gr.Blocks(**blocks_kwargs) as demo:
+        gr.Markdown("# Mini Shakespeare Transformer", elem_id="chat-header")
+        gr.Markdown(engine.model_summary(), elem_id="chat-subtitle")
 
         with gr.Row():
-            with gr.Column(scale=3):
+            with gr.Column(scale=7, min_width=460):
                 chatbot_kwargs: dict[str, Any] = {
                     "height": 480,
                     "placeholder": (
@@ -229,17 +322,19 @@ def build_demo(engine: ChatEngine) -> Any:
                 if "type" in inspect.signature(gr.Chatbot.__init__).parameters:
                     chatbot_kwargs["type"] = "messages"
                 chatbot = gr.Chatbot(**chatbot_kwargs)
-                with gr.Row():
+                with gr.Row(equal_height=True, elem_id="input-row"):
                     msg_box = gr.Textbox(
                         placeholder="Speak, friend, and enter a line...",
                         show_label=False,
-                        scale=5,
+                        container=False,
+                        lines=1,
+                        scale=1,
                     )
-                    send_btn = gr.Button("Send", variant="primary", scale=1)
-                    stop_btn = gr.Button("Stop", variant="stop", scale=1)
-                    clear_btn = gr.Button("Clear", scale=1)
+                    send_btn = gr.Button("Send", variant="primary", scale=0, min_width=84)
+                    stop_btn = gr.Button("Stop", variant="stop", scale=0, min_width=76)
+                    clear_btn = gr.Button("Clear", scale=0, min_width=76)
 
-                status_md = gr.Markdown("Ready.")
+                status_md = gr.Markdown("Ready.", elem_id="status-line")
                 gr.Examples(
                     examples=[
                         ["What light through yonder window breaks?"],
@@ -251,50 +346,52 @@ def build_demo(engine: ChatEngine) -> Any:
                     label="Starter Prompts",
                 )
 
-            with gr.Column(scale=1):
-                mode = gr.Radio(
-                    choices=["Dialogue", "Raw"],
-                    value="Dialogue",
-                    label="Prompt Mode",
-                )
-                persona = gr.Dropdown(
-                    choices=PERSONAS,
-                    value="ROMEO",
-                    label="Character (Dialogue Mode)",
-                )
-                stop_at_speaker = gr.Checkbox(
-                    value=True,
-                    label="Stop at next speaker cue",
-                )
-                temperature = gr.Slider(
-                    minimum=0.0,
-                    maximum=1.5,
-                    value=0.8,
-                    step=0.05,
-                    label="Temperature",
-                )
-                top_k = gr.Slider(
-                    minimum=0,
-                    maximum=max_top_k,
-                    value=default_top_k,
-                    step=1,
-                    label="Top-k (0 = off)",
-                )
-                top_p = gr.Slider(
-                    minimum=0.05,
-                    maximum=1.0,
-                    value=0.9,
-                    step=0.05,
-                    label="Top-p (nucleus)",
-                )
-                max_new_tokens = gr.Slider(
-                    minimum=16,
-                    maximum=500,
-                    value=200,
-                    step=8,
-                    label="Max new tokens",
-                )
-                use_cache = gr.Checkbox(value=True, label="Use KV cache")
+            with gr.Column(scale=3, min_width=290):
+                with gr.Group():
+                    mode = gr.Radio(
+                        choices=["Dialogue", "Raw"],
+                        value="Dialogue",
+                        label="Prompt Mode",
+                    )
+                    persona = gr.Dropdown(
+                        choices=PERSONAS,
+                        value="ROMEO",
+                        label="Character (Dialogue Mode)",
+                    )
+                    stop_at_speaker = gr.Checkbox(
+                        value=True,
+                        label="Stop at next speaker cue",
+                    )
+                with gr.Group():
+                    temperature = gr.Slider(
+                        minimum=0.0,
+                        maximum=1.5,
+                        value=0.8,
+                        step=0.05,
+                        label="Temperature",
+                    )
+                    top_k = gr.Slider(
+                        minimum=0,
+                        maximum=max_top_k,
+                        value=default_top_k,
+                        step=1,
+                        label="Top-k (0 = off)",
+                    )
+                    top_p = gr.Slider(
+                        minimum=0.05,
+                        maximum=1.0,
+                        value=0.9,
+                        step=0.05,
+                        label="Top-p (nucleus)",
+                    )
+                    max_new_tokens = gr.Slider(
+                        minimum=16,
+                        maximum=500,
+                        value=200,
+                        step=8,
+                        label="Max new tokens",
+                    )
+                    use_cache = gr.Checkbox(value=True, label="Use KV cache")
 
         def respond(
             user_message: str,
@@ -387,7 +484,14 @@ def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     engine = ChatEngine(Path(args.ckpt_path), device_name=args.device)
     demo = build_demo(engine)
-    demo.launch(server_name=args.host, server_port=args.port, share=args.share)
+    import gradio as gr
+
+    demo.launch(
+        server_name=args.host,
+        server_port=args.port,
+        share=args.share,
+        **_launch_style_kwargs(gr, demo),
+    )
 
 
 if __name__ == "__main__":
