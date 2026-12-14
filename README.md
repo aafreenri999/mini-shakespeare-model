@@ -8,10 +8,11 @@ Minimal GPT-style transformer trained on Tiny Shakespeare using PyTorch (charact
 pip install -r requirements.txt
 ```
 
-Optional BPE tokenization:
+Optional BPE tokenization and Gradio chatbot UI:
 
 ```bash
-pip install tiktoken
+pip install tiktoken   # for --tokenizer bpe
+pip install gradio     # for chat.py interactive UI
 ```
 
 For linting and tests:
@@ -64,6 +65,14 @@ python generate.py --prompt "ROMEO:" --max-new-tokens 500 --temperature 0.8 --to
 ```
 
 Use `--prompt-file path/to/prompt.txt` to seed from a file, or `--no-cache` to disable KV-cache decoding.
+
+5. **Interactive Chatbot UI (Gradio)**:
+
+```bash
+python chat.py --ckpt-path ckpt.pt --port 7860
+```
+
+Supports streaming generation with KV-cache, Dialogue mode (Shakespeare play-script framing with selectable character personas) and Raw completion mode, plus live `temperature`, `top-k`, `top-p`, and `max_new_tokens` controls.
 
 ## Benchmark (Tesla T4, 5,000 iters, char-level)
 
