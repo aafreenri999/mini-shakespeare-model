@@ -116,7 +116,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--n-embd", type=int, default=384)
     parser.add_argument("--dropout", type=float, default=0.2)
     parser.add_argument("--lr", type=float, default=3e-4)
-    parser.add_argument("--min-lr", type=float, default=3e-5)
+    parser.add_argument(
+        "--min-lr",
+        type=float,
+        default=None,
+        help="Minimum LR for cosine decay (defaults to 0.1 * --lr)",
+    )
     parser.add_argument("--warmup-iters", type=int, default=100)
     parser.add_argument("--weight-decay", type=float, default=0.1)
     parser.add_argument("--max-iters", type=int, default=5000)
@@ -199,9 +204,10 @@ def main(argv: list[str] | None = None) -> None:
     if log_path is not None:
         log_path.parent.mkdir(parents=True, exist_ok=True)
 
+    min_lr = args.min_lr if args.min_lr is not None else args.lr * 0.1
     t0 = time.time()
     for step in range(start_step, args.max_iters):
-        lr = get_lr(step, args.lr, args.min_lr, args.warmup_iters, args.max_iters)
+        lr = get_lr(step, args.lr, min_lr, args.warmup_iters, args.max_iters)
         for param_group in optimizer.param_groups:
             param_group["lr"] = lr
 
