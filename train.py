@@ -176,7 +176,14 @@ def main(argv: list[str] | None = None) -> None:
 
     model: torch.nn.Module = torch.compile(raw_model) if args.compile else raw_model
     amp_ctx, use_scaler = get_amp_context(device, use_amp=not args.no_amp)
-    scaler = torch.amp.GradScaler("cuda", enabled=use_scaler)
+    scaler = None
+    if use_scaler:
+        grad_scaler_cls = getattr(torch.amp, "GradScaler", None)
+        scaler = (
+            grad_scaler_cls("cuda", enabled=True)
+            if grad_scaler_cls is not None
+            else torch.cuda.amp.GradScaler(enabled=True)
+        )
 
     n_params = sum(p.numel() for p in raw_model.parameters())
     print(
@@ -199,7 +206,7 @@ def main(argv: list[str] | None = None) -> None:
         with amp_ctx:
             _, loss = model(xb, yb)
 
-        if use_scaler:
+        if scaler is not None:
             scaler.scale(loss).backward()
             if args.grad_clip > 0.0:
                 scaler.unscale_(optimizer)
