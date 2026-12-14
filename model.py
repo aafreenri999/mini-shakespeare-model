@@ -1,5 +1,6 @@
 import inspect
 import math
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import torch
@@ -219,7 +220,7 @@ class GPT(nn.Module):
         return torch.multinomial(probs, num_samples=1)
 
     @torch.no_grad()
-    def generate(
+    def generate_stream(
         self,
         idx: torch.Tensor,
         max_new_tokens: int,
@@ -227,7 +228,7 @@ class GPT(nn.Module):
         top_k: int | None = None,
         top_p: float | None = None,
         use_cache: bool = True,
-    ) -> torch.Tensor:
+    ) -> Iterator[torch.Tensor]:
         past_kvs: list[KVCache] | None = None
         for _ in range(max_new_tokens):
             if (
@@ -244,5 +245,26 @@ class GPT(nn.Module):
                 logits, _ = self(idx_cond)
 
             idx_next = self._sample_next_token(logits[:, -1, :], temperature, top_k, top_p)
+            idx = torch.cat((idx, idx_next), dim=1)
+            yield idx_next
+
+    @torch.no_grad()
+    def generate(
+        self,
+        idx: torch.Tensor,
+        max_new_tokens: int,
+        temperature: float = 1.0,
+        top_k: int | None = None,
+        top_p: float | None = None,
+        use_cache: bool = True,
+    ) -> torch.Tensor:
+        for idx_next in self.generate_stream(
+            idx,
+            max_new_tokens=max_new_tokens,
+            temperature=temperature,
+            top_k=top_k,
+            top_p=top_p,
+            use_cache=use_cache,
+        ):
             idx = torch.cat((idx, idx_next), dim=1)
         return idx
