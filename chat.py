@@ -79,11 +79,6 @@ _PROXY_CSS_HEAD = """<script>
         return origSetAttr.call(this, name, value);
     };
     document.querySelectorAll('link[rel="stylesheet"][crossorigin]').forEach(fixLink);
-    new MutationObserver((mutations) => {
-        for (const m of mutations) {
-            for (const node of m.addedNodes) fixLink(node);
-        }
-    }).observe(document.head, { childList: true });
 })();
 </script>"""
 
