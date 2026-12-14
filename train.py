@@ -171,7 +171,11 @@ def main(argv: list[str] | None = None) -> None:
     if ckpt is not None:
         raw_model.load_state_dict(ckpt["model_state_dict"])
         if "optimizer_state_dict" in ckpt:
+            fused_flags = [g.get("fused", False) for g in optimizer.param_groups]
             optimizer.load_state_dict(ckpt["optimizer_state_dict"])
+            for g, fused in zip(optimizer.param_groups, fused_flags):
+                if "fused" in g:
+                    g["fused"] = fused
         print(f"Resumed from {ckpt_path} at step {start_step} (best val loss {best_val_loss:.4f})")
 
     model: torch.nn.Module = torch.compile(raw_model) if args.compile else raw_model
